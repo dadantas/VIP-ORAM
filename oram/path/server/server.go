@@ -27,8 +27,10 @@ type Server struct {
 	maxClient int // Maximum number of clients
 
 	// Tree
-	db    []oram_utils.PathBlock // Database represented as a flattened tree structure
-	stash []oram_utils.PathBlock // Stash for overflow blocks
+	resets int                          // Number of times the position map has been reset if client sends reset < current resets send full db pm
+	pm     []mycrypto.ElGamalCiphertext // Position map storing changes to pm resets when length(pm) == N+stashSize
+	db     []oram_utils.PathBlock       // Database represented as a flattened tree structure
+	stash  []oram_utils.PathBlock       // Stash for overflow blocks
 
 	nonce *[]byte
 
@@ -51,6 +53,7 @@ func (s *Server) Init(config *config.ORAMConfig, zkConfig *config.ZKConfig) {
 
 	s.db = make([]oram_utils.PathBlock, config.N)
 	s.stash = make([]oram_utils.PathBlock, config.TreeHeight*config.BucketSize)
+	s.pm = make([]mycrypto.ElGamalCiphertext, 0)
 
 	s.chanPrecomputed = make(chan *Precomputed, 1)
 	s.Timeout = Default_TIMEOUT
@@ -85,20 +88,25 @@ func (s *Server) SetInitialData(db []oram_utils.PathBlock, stash []oram_utils.Pa
 	return nil
 }
 
-func (s *Server) GetPM() ([]mycrypto.ElGamalCiphertext, []byte, error) {
+func (s *Server) GetPM(resets int) ([]mycrypto.ElGamalCiphertext, []byte, int, error) {
 
 	s.mu.Lock() //unlocked after full access pm -> read -> write
 	if s.nonce != nil {
-		return nil, nil, errors.New("operation in progress")
+		return nil, nil, 0, errors.New("operation in progress")
 	}
-
-	// Get the position map updates
-	pm := make([]mycrypto.ElGamalCiphertext, len(s.db)+len(s.stash))
-	for i, b := range s.db {
-		pm[i] = b.Metadata
-	}
-	for i, b := range s.stash {
-		pm[len(s.db)+i] = b.Metadata
+	var pm []mycrypto.ElGamalCiphertext
+	if resets < s.resets {
+		// Get the position map updates
+		pm = make([]mycrypto.ElGamalCiphertext, len(s.db)+len(s.stash))
+		for i, b := range s.db {
+			pm[i] = b.Metadata
+		}
+		for i, b := range s.stash {
+			pm[len(s.db)+i] = b.Metadata
+		}
+	} else {
+		// send only the updates since last reset
+		pm = s.pm
 	}
 	nonce := make([]byte, 16)
 	crand.Read(nonce)
@@ -108,7 +116,7 @@ func (s *Server) GetPM() ([]mycrypto.ElGamalCiphertext, []byte, error) {
 			s.End()
 		}
 	})
-	return pm, nonce, nil
+	return pm, nonce, s.resets, nil
 }
 
 func (s *Server) Read(leaf int) ([]oram_utils.PathBlock, []oram_utils.PathBlock, error) {
@@ -140,7 +148,7 @@ func (s *Server) Read(leaf int) ([]oram_utils.PathBlock, []oram_utils.PathBlock,
 	return readPath, s.stash, nil
 }
 
-func (s *Server) Write(path []oram_utils.PathBlock, stash []oram_utils.PathBlock, proof *groth16.Proof) error {
+func (s *Server) Write(path []oram_utils.PathBlock, stash []oram_utils.PathBlock, pmUpdate mycrypto.ElGamalCiphertext, proof *groth16.Proof) error {
 	if s.nonce == nil {
 		return errors.New("order of operations is invalid")
 	}
@@ -151,7 +159,7 @@ func (s *Server) Write(path []oram_utils.PathBlock, stash []oram_utils.PathBlock
 	}
 	pathStash := append(path, stash...) // Combine path and stash for the write operation
 	leaf := *s.workingLeaf
-	publicAssignment, err := s.genAssignment(leaf, pathStash)
+	publicAssignment, err := s.genAssignment(leaf, pmUpdate, pathStash)
 	if err != nil {
 		return fmt.Errorf("server: failed to generate assignment: %w", err)
 	}
@@ -189,6 +197,11 @@ func (s *Server) Write(path []oram_utils.PathBlock, stash []oram_utils.PathBlock
 
 	// Update the stash with the new data
 	s.stash = stash
+	s.pm = append(s.pm, pmUpdate)
+	if len(s.pm) > len(s.db) {
+		s.pm = make([]mycrypto.ElGamalCiphertext, 0)
+		s.resets++
+	}
 
 	return nil
 }

@@ -58,15 +58,22 @@ func handleClient(conn net.Conn, encoder *gob.Encoder, decoder *gob.Decoder, ora
 	var resp requests.Response
 	switch req.Type {
 	case "GetPM":
-		pm, nonce, err := oramServer.GetPM()
+		var cResets int
+		if err := payloadDecoder.Decode(&cResets); err != nil {
+			resp = requests.Response{Success: false, Error: err.Error()}
+			encoder.Encode(resp)
+			return
+		}
+		pm, nonce, resets, err := oramServer.GetPM(cResets)
 		if err != nil {
 			resp = requests.Response{Success: false, Error: err.Error()}
 		} else {
 			buf := new(bytes.Buffer)
 			enc := gob.NewEncoder(buf)
 			pmMsg := requests.PM{
-				PM:    pm,
-				Nonce: nonce,
+				PM:     pm,
+				Resets: resets,
+				Nonce:  nonce,
 			}
 			if err := enc.Encode(pmMsg); err != nil {
 				resp = requests.Response{Success: false, Error: err.Error()}
@@ -131,7 +138,7 @@ func handleClient(conn net.Conn, encoder *gob.Encoder, decoder *gob.Decoder, ora
 		} else {
 			proof = nil
 		}
-		if err := oramServer.Write(dbUpdate.PathStash.Path, dbUpdate.PathStash.Stash, &proof); err != nil {
+		if err := oramServer.Write(dbUpdate.PathStash.Path, dbUpdate.PathStash.Stash, dbUpdate.PMupdate, &proof); err != nil {
 			resp = requests.Response{Success: false, Error: err.Error()}
 		} else {
 			resp = requests.Response{Success: true}

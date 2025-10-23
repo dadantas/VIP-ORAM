@@ -274,6 +274,7 @@ func main() {
 		HD: make([]mycircuits.ElgamalCiphertext, sim.N),
 		L:  sim.WorkingLeaf,
 	}
+	assignment.Update = sim.WritePath[sim.WriteIndex].Metadata.ToCircuit()
 	assignment.IdToken.Assign(tedwardsId.BN254, sim.IdToken)
 	assignment.OwnerPub.Assign(tedwardsId.BN254, privateKey.Public().Bytes())
 	assignment.Root = root

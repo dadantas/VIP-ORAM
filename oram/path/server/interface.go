@@ -15,9 +15,9 @@ import (
 )
 
 type ServerInterface interface {
-	GetPM() ([]mycrypto.ElGamalCiphertext, []byte, error)
+	GetPM(resets int) ([]mycrypto.ElGamalCiphertext, []byte, int, error)
 	Read(leaf int) ([]oram_utils.PathBlock, []oram_utils.PathBlock, error)
-	Write(path []oram_utils.PathBlock, stash []oram_utils.PathBlock, proof *groth16.Proof) error
+	Write(path []oram_utils.PathBlock, stash []oram_utils.PathBlock, pmUpdate mycrypto.ElGamalCiphertext, proof *groth16.Proof) error
 
 	//Owner only operations
 	End() error // Close the server connection
@@ -85,35 +85,39 @@ func (c *NetworkServer) Close() error {
 	return fmt.Errorf("connection already closed")
 }
 
-func (c *NetworkServer) GetPM() ([]mycrypto.ElGamalCiphertext, []byte, error) {
+func (c *NetworkServer) GetPM(resets int) ([]mycrypto.ElGamalCiphertext, []byte, int, error) {
 	defer utils.LogTime(time.Now(), "client_online_get_pm", "Round-trip time taken to get position map from server")
 	if c.IsClosed() {
 		if err := c.NewConnection(); err != nil {
-			return nil, nil, fmt.Errorf("error establishing connection: %w", err)
+			return nil, nil, 0, fmt.Errorf("error establishing connection: %w", err)
 		}
 	}
 	req := &requests.Request{
 		Type: "GetPM",
 	}
-
+	payload, err := requests.EncodePayload(resets)
+	if err != nil {
+		return nil, nil, 0, fmt.Errorf("error encoding get pm payload: %w", err)
+	}
+	req.Payload = payload
 	if err := c.encoder.Encode(req); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	var resp requests.Response
 	if err := c.decoder.Decode(&resp); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	defer utils.LogBytes("pm_response_size", len(resp.Payload), "Size of position map response payload in bytes")
 	if !resp.Success {
-		return nil, nil, fmt.Errorf("error getting updates: %s", resp.Error)
+		return nil, nil, 0, fmt.Errorf("error getting updates: %s", resp.Error)
 	}
 
 	var pmMsg requests.PM
 	if err := requests.DecodePayload(resp.Payload, &pmMsg); err != nil {
-		return nil, nil, fmt.Errorf("error decoding updates: %w", err)
+		return nil, nil, 0, fmt.Errorf("error decoding updates: %w", err)
 	}
 
-	return pmMsg.PM, pmMsg.Nonce, nil
+	return pmMsg.PM, pmMsg.Nonce, pmMsg.Resets, nil
 }
 
 func (c *NetworkServer) Read(leaf int) ([]oram_utils.PathBlock, []oram_utils.PathBlock, error) {
@@ -149,7 +153,7 @@ func (c *NetworkServer) Read(leaf int) ([]oram_utils.PathBlock, []oram_utils.Pat
 	return pathStash.Path, pathStash.Stash, nil
 }
 
-func (c *NetworkServer) Write(path []oram_utils.PathBlock, stash []oram_utils.PathBlock, proof *groth16.Proof) error {
+func (c *NetworkServer) Write(path []oram_utils.PathBlock, stash []oram_utils.PathBlock, pmUpdate mycrypto.ElGamalCiphertext, proof *groth16.Proof) error {
 	defer utils.LogTime(time.Now(), "client_online_write", "Round-trip time taken to write path and stash to server")
 	req := &requests.Request{
 
@@ -169,7 +173,8 @@ func (c *NetworkServer) Write(path []oram_utils.PathBlock, stash []oram_utils.Pa
 			Path:  path,
 			Stash: stash,
 		},
-		Proof: buf.Bytes(),
+		Proof:    buf.Bytes(),
+		PMupdate: pmUpdate,
 	}
 	payloadBytes, err := requests.EncodePayload(payload)
 	if err != nil {

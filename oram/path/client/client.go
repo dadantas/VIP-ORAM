@@ -6,7 +6,6 @@ import (
 	"math/big" //This should be a safe random number generator, math for now just to test the code
 	"runtime"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/consensys/gnark-crypto/ecc"
@@ -23,11 +22,16 @@ import (
 )
 
 type Client struct {
+	CurrentPMResets int // Current reset version of the position map
+	ReadUpdate      int // How many current pm updates have been read
+
 	Id int // Client ID, used for identification in the ORAM system
 
-	Config   *config.ORAMConfig     // Configuration for the ORAM client
-	ZkConfig *config.ZKConfig       // Configuration for the zero-knowledge proof system
-	ACConfig *config.PersonalConfig // Configuration for the Access Control
+	LocalPM  []int                         // Local copy of the position map
+	EncPM    []*mycrypto.ElGamalCiphertext // Encrypted position map stored to prevent needding to decrypt fully
+	Config   *config.ORAMConfig            // Configuration for the ORAM client
+	ZkConfig *config.ZKConfig              // Configuration for the zero-knowledge proof system
+	ACConfig *config.PersonalConfig        // Configuration for the Access Control
 
 	AccessKey []byte // Key used to retrieve access control information
 
@@ -45,6 +49,9 @@ func (c *Client) Init(id int, config *config.ORAMConfig, zkConfig *config.ZKConf
 		return errors.New("client ID must be greater than 0") // Only owner can have ID 0
 	}
 	c.Id = id
+	c.CurrentPMResets = -1 // Start with -1 so the first time it fetches the PM it gets the full one
+	c.ReadUpdate = 0
+	c.LocalPM = make([]int, config.N)
 
 	c.Config = config
 	c.ZkConfig = zkConfig
@@ -57,7 +64,6 @@ func (c *Client) Init(id int, config *config.ORAMConfig, zkConfig *config.ZKConf
 	c.AccessKey = accessKey
 	c.readable = make([]int, 0, c.Config.N)
 	_ = twistededwards.GetEdwardsCurve() // Ensure the Edwards curve is initialized
-
 	return nil
 }
 
@@ -92,35 +98,25 @@ func (c *Client) Access(addr int, data []byte) ([]byte, error) {
 		return nil, errors.New("address out of bounds")
 	}
 	var res []byte
-	encPm, nonce, err := c.Server.GetPM()
+	encPm, nonce, resets, err := c.Server.GetPM(c.CurrentPMResets)
 	if err != nil {
 		c.End()
 		return nil, fmt.Errorf("failed to get position map: %w", err)
 	}
+	fullPM := false
+	if resets > c.CurrentPMResets {
+		c.CurrentPMResets = resets
+		c.ReadUpdate = 0
+		fullPM = true
+	} else {
+		c.ReadUpdate = len(encPm)
+	}
 
-	var atomicLeaf atomic.Int64
-	atomicLeaf.Store(-1)
-	start := time.Now()
-	utils.ParallelMap(encPm, func(meta mycrypto.ElGamalCiphertext, i int) int {
-		if atomicLeaf.Load() != -1 {
-			return 0
-		}
-		dec := mycrypto.ElgamalDecrypt(&meta, &c.X)
-		if dec.IsZero() {
-			return 0
-		}
-		og := mycrypto.MapFromCurve([]twistededwards.PointAffine{*dec}, 3*8)
-		l, bAddr := oram_utils.FromMetadataBytes(og)
-		if bAddr < 0 || bAddr >= c.Config.N {
-			log.Error().Int("bAddr", bAddr).Int("leaf", l).Msgf("Error decrypting ((%s, %s), (%s, %s))", meta.C[0].X.String(), meta.C[0].Y.String(), meta.C[1].X.String(), meta.C[1].Y.String())
-		}
-		if bAddr == addr {
-			atomicLeaf.Store(int64(l))
-		}
-		return 0
-	}, numCPU)
-	utils.LogTime(start, "client_pm_decrypt", fmt.Sprintf("Client %d: Decrypted position map for address %d", c.Id, addr))
-	leaf := int(atomicLeaf.Load())
+	leaf, err := c.ReadLeaf(addr, encPm, fullPM) // Decrypt the position map to get the leaf index for the address
+	if err != nil {
+		c.End()
+		return nil, fmt.Errorf("failed to read leaf from position map: %w", err)
+	}
 	path, stash, err := c.Server.Read(leaf)
 	if err != nil {
 		c.End()
@@ -134,7 +130,7 @@ func (c *Client) Access(addr int, data []byte) ([]byte, error) {
 
 	newLeaf := oram_utils.GenRandLeaf(c.Config.TreeHeight)
 
-	start = time.Now()
+	start := time.Now()
 	var oldi, newi int
 	var key []byte
 	var block *access.InnerBlock
@@ -174,16 +170,16 @@ func (c *Client) Access(addr int, data []byte) ([]byte, error) {
 		}
 		newMerged[newi] = *newBlock // Update the block in the new pathstash
 	}
-
+	pmUpdate := mycrypto.ElgamalRerand(&newMerged[newi].Metadata, &c.Config.Y, utils.RandScalar())
 	// Generate a zero-knowledge proof for the operation´
 	proof := (*groth16.Proof)(nil)
-	proof, err = c.GenProof(data != nil, leaf, addr, oldi, key, nonce, merged, newMerged, perm, outPrecomputed)
+	proof, err = c.GenProof(data != nil, leaf, addr, oldi, key, nonce, merged, newMerged, perm, pmUpdate, outPrecomputed)
 	if err != nil {
 		c.End()
 		return nil, fmt.Errorf("failed to generate proof: %w", err) // Return error if proof generation fails
 	}
 	go func(path []oram_utils.PathBlock, stash []oram_utils.PathBlock, proof groth16.Proof) {
-		err = c.Server.Write(path, stash, &proof)
+		err = c.Server.Write(path, stash, *pmUpdate, &proof)
 		if err != nil {
 			log.Warn().Err(err).Str("client_id", fmt.Sprintf("%d", c.Id)).
 				Msg("Failed to write to server")
@@ -195,10 +191,10 @@ func (c *Client) Access(addr int, data []byte) ([]byte, error) {
 	return res, nil // Return the decrypted data
 }
 
-func (c *Client) GenProof(isWrite bool, leaf, addr, oldi int, key, nonce []byte, merged, newMerged []oram_utils.PathBlock, perm []int, precomputed *chan *Precomputed) (*groth16.Proof, error) {
+func (c *Client) GenProof(isWrite bool, leaf, addr, oldi int, key, nonce []byte, merged, newMerged []oram_utils.PathBlock, perm []int, pmUpdate *mycrypto.ElGamalCiphertext, precomputed *chan *Precomputed) (*groth16.Proof, error) {
 	defer utils.LogTime(time.Now(), "client_full_gen_proof", fmt.Sprintf("Client %d: Generating proof for address %d", c.Id, addr))
 	// Generate the assignment for the zero-knowledge proof circuit
-	assignment := c.GenAssignment(isWrite, leaf, addr, oldi, key, nonce, merged, newMerged, perm, precomputed) // Generate the assignment for the circuit
+	assignment := c.GenAssignment(isWrite, leaf, addr, oldi, key, nonce, merged, newMerged, perm, pmUpdate, precomputed) // Generate the assignment for the circuit
 	log.Debug().Msgf("Client Assignment: %v", assignment.Nonce)
 	// Create a witness for the assignment
 	witness, err := frontend.NewWitness(assignment, ecc.BN254.ScalarField())

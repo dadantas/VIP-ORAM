@@ -75,9 +75,9 @@ func GetWriteHeader(canWrite []bool, key []byte, maxClients int, signer *signatu
 	return writeheader
 }
 
-func (o *Owner) GenAssignment(isWrite bool, leaf, addr, oldi int, key, nonce []byte, merged, newMerged []oram_utils.PathBlock, perm []int, precomputed *chan *client.Precomputed) *mycircuits.ValidPathEvict {
+func (o *Owner) GenAssignment(isWrite bool, leaf, addr, oldi int, key, nonce []byte, merged, newMerged []oram_utils.PathBlock, perm []int, pmUpdate *mycrypto.ElGamalCiphertext, precomputed *chan *client.Precomputed) *mycircuits.ValidPathEvict {
 	defer utils.LogTime(time.Now(), "owner_gen_assignment", fmt.Sprintf("Owner %d: Generating assignment for address %d", o.Id, addr))
-	assignment := o.Client.GenAssignment(isWrite, leaf, addr, oldi, key, nonce, merged, newMerged, perm, precomputed)
+	assignment := o.Client.GenAssignment(isWrite, leaf, addr, oldi, key, nonce, merged, newMerged, perm, pmUpdate, precomputed)
 	hasher := mimc.NewMiMC()
 	hasher.Write(nonce[:])
 	frHash := hasher.Sum(nil)
@@ -90,10 +90,10 @@ func (o *Owner) GenAssignment(isWrite bool, leaf, addr, oldi int, key, nonce []b
 	return assignment
 }
 
-func (o *Owner) GenProof(isWrite bool, leaf, addr, oldi int, key, nonce []byte, merged, newMerged []oram_utils.PathBlock, perm []int, precomputed *chan *client.Precomputed) (*groth16.Proof, error) {
+func (o *Owner) GenProof(isWrite bool, leaf, addr, oldi int, key, nonce []byte, merged, newMerged []oram_utils.PathBlock, perm []int, pmUpdate *mycrypto.ElGamalCiphertext, precomputed *chan *client.Precomputed) (*groth16.Proof, error) {
 	defer utils.LogTime(time.Now(), "owner_full_gen_proof", fmt.Sprintf("owner %d: Generating proof for address %d", o.Id, addr))
 	// Generate the assignment for the zero-knowledge proof circuit
-	assignment := o.GenAssignment(isWrite, leaf, addr, oldi, key, nonce, merged, newMerged, perm, precomputed) // Generate the assignment for the circuit
+	assignment := o.GenAssignment(isWrite, leaf, addr, oldi, key, nonce, merged, newMerged, perm, pmUpdate, precomputed) // Generate the assignment for the circuit
 	// Create a witness for the assignment
 	witness, err := frontend.NewWitness(assignment, ecc.BN254.ScalarField())
 	if err != nil {

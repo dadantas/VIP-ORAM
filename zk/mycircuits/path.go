@@ -275,6 +275,9 @@ type ValidPathEvict struct {
 	X frontend.Variable
 	Y tedwards.Point `gnark:",public"`
 
+	//PathUpdate
+	Update ElgamalCiphertext `gnark:",public"` // New leaf and address
+
 	// If valid then it's the owner accessing
 	Nonce    frontend.Variable `gnark:",public"`
 	OwnerSig eddsa.Signature
@@ -343,6 +346,16 @@ func (circuit *ValidPathEvict) Define(api frontend.API) error {
 		C: circuit.D,
 	}
 	newBlock := selectNewBlock.Define(api)
+
+	// Check that the update is valid
+	validUpdate := ElGamalCheckRerand{
+		C: circuit.Update,
+		D: newBlock.Metadata,
+		X: circuit.X,
+	}
+	okUpdate := validUpdate.Define(api)
+	api.Println("okUpdate:", okUpdate)
+	api.AssertIsEqual(okUpdate, 1) // update must be valid
 
 	isWriteC := ElGamalCheckRerand{
 		C: oldBlock.Data,

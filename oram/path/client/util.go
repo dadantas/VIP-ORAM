@@ -6,9 +6,12 @@ import (
 	"math"
 	"math/big"
 	"runtime"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr/mimc"
+	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
 	tedwardsId "github.com/consensys/gnark-crypto/ecc/twistededwards"
 	"github.com/consensys/gnark/frontend"
 	tedwards "github.com/consensys/gnark/std/algebra/native/twistededwards"
@@ -62,11 +65,13 @@ func (c *Client) Precompute(addr int, merged []oram_utils.PathBlock, out chan *P
 
 // GenAssignment generates the assignment for the zero-knowledge proof circuit
 // Performs homomorphic hashes to make proof independent of blocksize
-func (c *Client) GenAssignment(isWrite bool, leaf, addr, oldi int, key, nonce []byte, merged, newMerged []oram_utils.PathBlock, perm []int, precomputed *chan *Precomputed) *mycircuits.ValidPathEvict {
+func (c *Client) GenAssignment(isWrite bool, leaf, addr, oldi int, key, nonce []byte, merged, newMerged []oram_utils.PathBlock, perm []int, pmUpdate *mycrypto.ElGamalCiphertext, precomputed *chan *Precomputed) *mycircuits.ValidPathEvict {
 	defer utils.LogTime(time.Now(), "client_gen_assignment", fmt.Sprintf("Client %d: Generating assignment for address %d", c.Id, addr))
 	lenPathStash := c.Config.TreeHeight * c.Config.BucketSize * 2 // Length of the path and stash combined
 	assignment := mycircuits.ValidPathEvict{
 		ClientId: c.Id,
+
+		Update: pmUpdate.ToCircuit(),
 
 		Root:   frontend.Variable(0), // Root of the Merkle tree for write access
 		MkPath: make([]frontend.Variable, 1+int(math.Ceil(math.Log2(float64(c.Config.MaxClients))))),
@@ -169,4 +174,81 @@ func (c *Client) GetWriteAccessProof(b *access.InnerBlock, key []byte) (mkroot [
 		return mimc.NewMiMC()
 	}, mkleafs, c.Id, runtime.NumCPU())
 	return root, path
+}
+
+func (c *Client) ReadLeaf(addr int, updates []mycrypto.ElGamalCiphertext, fullPM bool) (l int, err error) {
+	defer utils.LogTime(time.Now(), "client_pm_decrypt", fmt.Sprintf("Client %d: Decrypted position map for address %d", c.Id, addr))
+	atomicVersions := make([]atomic.Int64, c.Config.N)
+	for i := range atomicVersions {
+		atomicVersions[i].Store(int64(-1))
+	}
+	waitGroup := sync.WaitGroup{} // wait group for the pm decryption
+	if fullPM {
+		c.EncPM = make([]*mycrypto.ElGamalCiphertext, len(updates))
+		for i := range updates {
+			c.EncPM[i] = &updates[i]
+		}
+		for i := range c.LocalPM {
+			c.LocalPM[i] = -1
+		}
+	}
+	// first find if target address was updated
+	if !fullPM {
+		waitGroup.Add(1)
+		go func() {
+			utils.ParallelMap(updates[c.ReadUpdate:], func(meta mycrypto.ElGamalCiphertext, i int) int {
+				dec := mycrypto.ElgamalDecrypt(&meta, &c.X)
+				if dec.IsZero() {
+					return 0
+				}
+				og := mycrypto.MapFromCurve([]twistededwards.PointAffine{*dec}, 3*8)
+				l, bAddr := oram_utils.FromMetadataBytes(og)
+				if bAddr < 0 || bAddr >= c.Config.N {
+					log.Error().Int("bAddr", bAddr).Int("leaf", l).Msgf("Error decrypting ((%s, %s), (%s, %s))", meta.C[0].X.String(), meta.C[0].Y.String(), meta.C[1].X.String(), meta.C[1].Y.String())
+				}
+				if i > int(atomicVersions[bAddr].Load()) {
+					atomicVersions[bAddr].Store(int64(i))
+					c.LocalPM[bAddr] = l
+				}
+				return 0
+			}, runtime.NumCPU())
+			waitGroup.Done()
+		}()
+		waitGroup.Wait()
+		leaf := c.LocalPM[addr]
+		if leaf != -1 {
+			return leaf, nil
+		}
+	}
+	// Not found in updates, decrypt from encPM
+	waitGroup.Add(1)
+	go func() {
+		utils.ParallelMap(c.EncPM, func(meta *mycrypto.ElGamalCiphertext, i int) int {
+			if atomicVersions[addr].Load() != -1 || c.LocalPM[addr] != -1 { // only need to find the target address
+				return 0
+			}
+			dec := mycrypto.ElgamalDecrypt(meta, &c.X)
+			if dec.IsZero() {
+				return 0
+			}
+			og := mycrypto.MapFromCurve([]twistededwards.PointAffine{*dec}, 3*8)
+			l, bAddr := oram_utils.FromMetadataBytes(og)
+			if bAddr < 0 || bAddr >= c.Config.N {
+				log.Error().Int("bAddr", bAddr).Int("leaf", l).Msgf("Error decrypting ((%s, %s), (%s, %s))", meta.C[0].X.String(), meta.C[0].Y.String(), meta.C[1].X.String(), meta.C[1].Y.String())
+			}
+			if i > int(atomicVersions[bAddr].Load()) {
+				atomicVersions[bAddr].Store(int64(i))
+				c.LocalPM[bAddr] = l
+				if bAddr == addr {
+					waitGroup.Done() // if full pm then there arent multiple updates for the same address
+				}
+			}
+			return 0
+		}, runtime.NumCPU())
+	}()
+	waitGroup.Wait()
+	if c.LocalPM[addr] != -1 {
+		return c.LocalPM[addr], nil
+	}
+	return -1, fmt.Errorf("failed to decrypt position map for address %d", addr)
 }

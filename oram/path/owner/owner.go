@@ -11,7 +11,6 @@ import (
 	crand "crypto/rand"
 	"crypto/sha256"
 
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
 	tedwardsId "github.com/consensys/gnark-crypto/ecc/twistededwards"
 	"github.com/consensys/gnark-crypto/signature"
 	"github.com/consensys/gnark-crypto/signature/eddsa"
@@ -222,31 +221,21 @@ func (o *Owner) Access(addr int, data []byte) ([]byte, error) {
 		return nil, errors.New("address out of bounds")
 	}
 	var res []byte
-	encPm, nonce, err := o.Server.GetPM()
+	encPm, nonce, resets, err := o.Server.GetPM(o.CurrentPMResets)
 	if err != nil {
 		o.End()
 		return nil, fmt.Errorf("failed to get position map: %w", err)
 	}
-	leaf := -1
-	utils.ParallelMap(encPm, func(meta mycrypto.ElGamalCiphertext, i int) int {
-		if leaf != -1 {
-			return 0
-		}
-		dec := mycrypto.ElgamalDecrypt(&meta, &o.X)
-		if dec.IsZero() {
-			return 0
-		}
-		og := mycrypto.MapFromCurve([]twistededwards.PointAffine{*dec}, 3*8)
-		l, bAddr := oram_utils.FromMetadataBytes(og)
-		if bAddr < 0 || bAddr >= o.Config.N {
-			log.Error().Int("bAddr", bAddr).Int("leaf", l).Msgf("Error decrypting ((%s, %s), (%s, %s))", meta.C[0].X.String(), meta.C[0].Y.String(), meta.C[1].X.String(), meta.C[1].Y.String())
-		}
-		if bAddr == addr {
-			leaf = l
-		}
-		return 0
-	}, numCPU)
+	fullPM := false
+	if resets > o.CurrentPMResets {
+		o.CurrentPMResets = resets
+		o.ReadUpdate = 0
+		fullPM = true
+	} else {
+		o.ReadUpdate = len(encPm)
+	}
 
+	leaf, err := o.ReadLeaf(addr, encPm, fullPM) // Decrypt the position map to get the leaf index for the address
 	path, stash, err := o.Server.Read(leaf)
 	if err != nil {
 		o.End()
@@ -301,16 +290,16 @@ func (o *Owner) Access(addr int, data []byte) ([]byte, error) {
 		newMerged[newi] = *newBlock // Update the block in the new pathstash
 	}
 	utils.LogTime(start, "client_block_update", fmt.Sprintf("Client %d: Updated block in pathstash for address %d", o.Id, addr))
-
+	pmUpdate := mycrypto.ElgamalRerand(&newMerged[newi].Metadata, &o.Config.Y, utils.RandScalar())
 	// Generate a zero-knowledge proof for the operation´
 	proof := (*groth16.Proof)(nil)
-	proof, err = o.GenProof(data != nil, leaf, addr, oldi, key, nonce, merged, newMerged, perm, outPrecomputed)
+	proof, err = o.GenProof(data != nil, leaf, addr, oldi, key, nonce, merged, newMerged, perm, pmUpdate, outPrecomputed)
 	if err != nil {
 		o.End()
 		return nil, fmt.Errorf("failed to generate proof: %w", err) // Return error if proof generation fails
 	}
 	go func(path []oram_utils.PathBlock, stash []oram_utils.PathBlock, proof groth16.Proof) {
-		err = o.Server.Write(path, stash, &proof)
+		err = o.Server.Write(path, stash, *pmUpdate, &proof)
 		if err != nil {
 			log.Warn().Err(err).Str("label", "owner_access").
 				Msg("Failed to write to server")

@@ -11,6 +11,7 @@ import (
 	tedwardsId "github.com/consensys/gnark-crypto/ecc/twistededwards"
 	"github.com/consensys/gnark/frontend"
 	tedwards "github.com/consensys/gnark/std/algebra/native/twistededwards"
+	"github.com/dadantas/go_proof/mycrypto"
 	oram_utils "github.com/dadantas/go_proof/oram/utils"
 	"github.com/dadantas/go_proof/utils"
 	"github.com/dadantas/go_proof/zk/mycircuits"
@@ -51,7 +52,7 @@ func (s *Server) precompute(merged []oram_utils.PathBlock) {
 	s.chanPrecomputed <- precomputed // Send precomputed data to the channel
 }
 
-func (s *Server) genAssignment(leaf int, pathStash []oram_utils.PathBlock) (*mycircuits.ValidPathEvict, error) {
+func (s *Server) genAssignment(leaf int, pmUpdate mycrypto.ElGamalCiphertext, pathStash []oram_utils.PathBlock) (*mycircuits.ValidPathEvict, error) {
 	precomputed := <-s.chanPrecomputed // Receive precomputed data from the channel
 	defer utils.LogTime(time.Now(), "server_gen_assignment", "Generating assignment for path eviction")
 	lenPathStash := len(pathStash)
@@ -61,6 +62,7 @@ func (s *Server) genAssignment(leaf int, pathStash []oram_utils.PathBlock) (*myc
 			X: s.config.Y.X,
 			Y: s.config.Y.Y,
 		},
+		Update:     pmUpdate.ToCircuit(),
 		C:          precomputed.C,
 		D:          make([]mycircuits.PathORAMBlock, lenPathStash),
 		HC:         precomputed.HC,

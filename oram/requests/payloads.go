@@ -14,8 +14,9 @@ type PathStash struct {
 }
 
 type PM struct {
-	PM    []mycrypto.ElGamalCiphertext
-	Nonce []byte
+	PM     []mycrypto.ElGamalCiphertext
+	Resets int
+	Nonce  []byte
 }
 type DBUpdate struct {
 	Leaf      int                        // Leaf index in the ORAM tree
