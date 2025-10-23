@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"runtime"
 
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
 	fiatshamir "github.com/consensys/gnark-crypto/fiat-shamir"
 	"github.com/dadantas/go_proof/mycrypto"
 	"github.com/dadantas/go_proof/utils"

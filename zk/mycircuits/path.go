@@ -295,9 +295,9 @@ type ValidPathEvict struct {
 }
 
 func (circuit *ValidPathEvict) Define(api frontend.API) error {
-	curve, _ := tedwards.NewEdCurve(api, tedwardsId.BN254)
+	curve, _ := tedwards.NewEdCurve(api, tedwardsId.BLS12_381)
 
-	params, err := tedwards.GetCurveParams(tedwardsId.BN254)
+	params, err := tedwards.GetCurveParams(tedwardsId.BLS12_381)
 	if err != nil {
 		panic(err)
 	}

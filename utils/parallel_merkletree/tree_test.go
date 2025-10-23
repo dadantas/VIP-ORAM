@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/consensys/gnark-crypto/accumulator/merkletree"
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr/mimc"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr/mimc"
 )
 
 func TestParallel(t *testing.T) {

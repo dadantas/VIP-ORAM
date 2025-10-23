@@ -21,7 +21,7 @@ type VerifyEddsaSignature struct {
 }
 
 func (circuit *VerifyEddsaSignature) Define(api frontend.API) frontend.Variable {
-	curve, _ := twistededwards.NewEdCurve(api, tedwardsId.BN254)
+	curve, _ := twistededwards.NewEdCurve(api, tedwardsId.BLS12_381)
 
 	mimc, _ := mimc.NewMiMC(api)
 
@@ -61,9 +61,9 @@ func (circuit *CheckWriteAccess) Define(api frontend.API) frontend.Variable {
 	// Check inclusion proof in write access root is the one in the writeheader
 	ok := api.IsZero(api.Sub(identifier, circuit.MkPath[0]))
 	api.Println("Ok mk path leaf", ok)
-	curve, _ := tedwards.NewEdCurve(api, tedwardsId.BN254)
+	curve, _ := tedwards.NewEdCurve(api, tedwardsId.BLS12_381)
 
-	params, err := tedwards.GetCurveParams(tedwardsId.BN254)
+	params, err := tedwards.GetCurveParams(tedwardsId.BLS12_381)
 	if err != nil {
 		panic(err)
 	}

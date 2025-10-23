@@ -129,7 +129,7 @@ func (o *Owner) GenerateInitialData(cfg *config.ORAMConfig) ([]oram_utils.PathBl
 	blockSizeWithIV := o.Config.BlockSize + 16
 	hdrLen := mycrypto.CountPoints(o.Sys.PK.Params.HdrBytesLen())
 	//Generate identifiers
-	privateKey, err := eddsa.New(tedwardsId.BN254, crand.Reader)
+	privateKey, err := eddsa.New(tedwardsId.BLS12_381, crand.Reader)
 	if err != nil {
 		panic(fmt.Errorf("failed to generate EDDSA key: %v", err))
 	}

@@ -5,8 +5,8 @@ import (
 	"math/big"
 	"runtime"
 
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
 	tedwards "github.com/consensys/gnark/std/algebra/native/twistededwards"
 	"github.com/dadantas/go_proof/mycrypto"
 	"github.com/dadantas/go_proof/oram/access"

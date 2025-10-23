@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards/eddsa"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards/eddsa"
 	"github.com/consensys/gnark-crypto/signature"
 	"github.com/dadantas/go_proof/mycrypto/bgw"
 	"github.com/dadantas/go_proof/oram/config"

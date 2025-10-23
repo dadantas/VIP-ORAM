@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr/mimc"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr/mimc"
 	tedwardsId "github.com/consensys/gnark-crypto/ecc/twistededwards"
 	"github.com/consensys/gnark/frontend"
 	tedwards "github.com/consensys/gnark/std/algebra/native/twistededwards"
@@ -73,7 +73,7 @@ func (s *Server) genAssignment(leaf int, pmUpdate mycrypto.ElGamalCiphertext, pa
 		TreeHeight: s.config.TreeHeight,
 		MkPath:     make([]frontend.Variable, 1+int(math.Ceil(math.Log2(float64(s.config.MaxClients))))),
 	}
-	publicAssignment.OwnerPub.Assign(tedwardsId.BN254, s.config.OwnerPub.Bytes())
+	publicAssignment.OwnerPub.Assign(tedwardsId.BLS12_381, s.config.OwnerPub.Bytes())
 	utils.ParallelMap(pathStash, func(b oram_utils.PathBlock, i int) *mycircuits.PathORAMBlock {
 		//homomorphic hash
 		publicAssignment.D[i], publicAssignment.HD[i] = b.ToCircuit(precomputed.zd, precomputed.zh, precomputed.zf)

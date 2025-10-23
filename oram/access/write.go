@@ -6,7 +6,7 @@ import (
 	"runtime"
 
 	"github.com/consensys/gnark-crypto/accumulator/merkletree"
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr/mimc"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr/mimc"
 	parallelmerkletree "github.com/dadantas/go_proof/utils/parallel_merkletree"
 )
 

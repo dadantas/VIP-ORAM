@@ -98,5 +98,5 @@ func TestInSubPathCircuit(t *testing.T) {
 		C: cipher.ToCircuit(),
 
 		L: path,
-	}, test.WithCurves(ecc.BN254), test.WithCurves(ecc.BN254))
+	}, test.WithCurves(ecc.BLS12_381), test.WithCurves(ecc.BLS12_381))
 }

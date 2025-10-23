@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr/mimc"
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr/mimc"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
 	tedwardsId "github.com/consensys/gnark-crypto/ecc/twistededwards"
 	"github.com/consensys/gnark/frontend"
 	tedwards "github.com/consensys/gnark/std/algebra/native/twistededwards"
@@ -120,8 +120,8 @@ func (c *Client) GenAssignment(isWrite bool, leaf, addr, oldi int, key, nonce []
 		assignment.Root = 1
 	}
 
-	assignment.OwnerPub.Assign(tedwardsId.BN254, c.Config.OwnerPub.Bytes())
-	assignment.IdToken.Assign(tedwardsId.BN254, c.ACConfig.IdToken)
+	assignment.OwnerPub.Assign(tedwardsId.BLS12_381, c.Config.OwnerPub.Bytes())
+	assignment.IdToken.Assign(tedwardsId.BLS12_381, c.ACConfig.IdToken)
 	assignment.OwnerSig.R.X = 1
 	assignment.OwnerSig.R.Y = 1
 	assignment.OwnerSig.S = 1
