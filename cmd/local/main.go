@@ -33,7 +33,7 @@ func SetupZK(conf *config.ORAMConfig) (*config.ZKConfig, error) {
 	c.P = make([]frontend.Variable, lenPathStash)
 	c.Z = conf.BucketSize
 	c.TreeHeight = conf.TreeHeight
-	ccs, err := frontend.Compile(ecc.BN254.ScalarField(), r1cs.NewBuilder, &c)
+	ccs, err := frontend.Compile(ecc.BLS12_381.ScalarField(), r1cs.NewBuilder, &c)
 	if err != nil {
 		panic(fmt.Errorf("failed to compile circuit: %w", err))
 	}

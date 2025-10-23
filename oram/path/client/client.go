@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/consensys/gnark-crypto/ecc"
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
 	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/frontend"
 	"github.com/dadantas/go_proof/mycrypto"
@@ -201,7 +201,7 @@ func (c *Client) GenProof(isWrite bool, leaf, addr, oldi int, key, nonce []byte,
 	assignment := c.GenAssignment(isWrite, leaf, addr, oldi, key, nonce, merged, newMerged, perm, precomputed) // Generate the assignment for the circuit
 	log.Debug().Msgf("Client Assignment: %v", assignment.Nonce)
 	// Create a witness for the assignment
-	witness, err := frontend.NewWitness(assignment, ecc.BN254.ScalarField())
+	witness, err := frontend.NewWitness(assignment, ecc.BLS12_381.ScalarField())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create witness: %w", err) // Return error if witness creation fails
 	}

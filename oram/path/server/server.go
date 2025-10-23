@@ -18,8 +18,6 @@ import (
 	crand "crypto/rand"
 )
 
-const MAX_TIME = 30 * time.Second
-
 type Server struct {
 	config   *config.ORAMConfig // ORAM configuration settings
 	zkConfig *config.ZKConfig   // Zero-knowledge configuration settings
@@ -156,7 +154,7 @@ func (s *Server) Write(path []oram_utils.PathBlock, stash []oram_utils.PathBlock
 		return fmt.Errorf("server: failed to generate assignment: %w", err)
 	}
 	log.Debug().Msgf("Server Assignment: %v", publicAssignment.Nonce)
-	publicWitness, err := frontend.NewWitness(publicAssignment, ecc.BN254.ScalarField(), frontend.PublicOnly())
+	publicWitness, err := frontend.NewWitness(publicAssignment, ecc.BLS12_381.ScalarField(), frontend.PublicOnly())
 	if err != nil {
 		return fmt.Errorf("server: failed to create public witness: %w", err)
 	}

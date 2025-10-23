@@ -8,9 +8,9 @@ import (
 	"os"
 
 	"github.com/consensys/gnark-crypto/ecc"
-	"github.com/consensys/gnark-crypto/ecc/bn254"
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards/eddsa"
+	bls12381 "github.com/consensys/gnark-crypto/ecc/bls12-381"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards/eddsa"
 	"github.com/consensys/gnark-crypto/signature"
 	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/constraint"
@@ -147,9 +147,9 @@ func (zk *ZKConfig) WriteToFiles(pkFile, vkFile, ccsFile string) error {
 }
 
 func (zk *ZKConfig) ReadFromFiles(pkFile, vkFile, ccsFile string) error {
-	pk := groth16.NewProvingKey(ecc.BN254)
-	vk := groth16.NewVerifyingKey(ecc.BN254)
-	ccs := groth16.NewCS(ecc.BN254)
+	pk := groth16.NewProvingKey(ecc.BLS12_381)
+	vk := groth16.NewVerifyingKey(ecc.BLS12_381)
+	ccs := groth16.NewCS(ecc.BLS12_381)
 	if pkFile != "" {
 		pkfile, err := os.Open(pkFile)
 		if err != nil {
@@ -191,8 +191,8 @@ func (zk *ZKConfig) ReadFromFiles(pkFile, vkFile, ccsFile string) error {
 
 type PersonalConfig struct {
 	// Broadcast encryption
-	PK *bgw.PublicKey  // Public key for the broadcast encryption
-	Di *bn254.G1Affine // Private key for the user
+	PK *bgw.PublicKey     // Public key for the broadcast encryption
+	Di *bls12381.G1Affine // Private key for the user
 
 	// Write Control
 	IdToken []byte

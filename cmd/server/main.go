@@ -113,7 +113,7 @@ func handleClient(conn net.Conn, encoder *gob.Encoder, decoder *gob.Decoder, ora
 
 			break
 		}
-		proof := groth16.NewProof(ecc.BN254)
+		proof := groth16.NewProof(ecc.BLS12_381)
 		if len(dbUpdate.Proof) > 0 {
 			if len(dbUpdate.Proof) == 0 {
 				resp = requests.Response{Success: false, Error: "Proof is required for non owner"}

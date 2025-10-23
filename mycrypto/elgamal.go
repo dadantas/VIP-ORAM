@@ -7,9 +7,9 @@ import (
 	"math/rand"
 	"runtime"
 
-	"github.com/consensys/gnark-crypto/ecc/bn254"
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
+	bls12381 "github.com/consensys/gnark-crypto/ecc/bls12-381"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
 	tedwards "github.com/consensys/gnark/std/algebra/native/twistededwards"
 	"github.com/dadantas/go_proof/mycrypto/bgw"
 	"github.com/dadantas/go_proof/utils"
@@ -355,7 +355,7 @@ func HomoHash(c []ElGamalCiphertext, z []*big.Int) ElGamalCiphertext {
 // recover k from a bkem hdr
 // aesdec(elgamaldec(c))
 func UnwrapBroadCastedCiphertext(hdr []ElGamalCiphertext, S []int, c []ElGamalCiphertext, dataSize int, x *big.Int, index int,
-	d_i *bn254.G1Affine, pk *bgw.PublicKey) ([]byte, []byte, error) {
+	d_i *bls12381.G1Affine, pk *bgw.PublicKey) ([]byte, []byte, error) {
 
 	//first recover header
 	decHdr, err := FullElGamalDec(hdr, x, pk.Params.HdrBytesLen())
@@ -380,7 +380,7 @@ func UnwrapBroadCastedCiphertext(hdr []ElGamalCiphertext, S []int, c []ElGamalCi
 }
 
 func WrapBroadcastCiphertext(hdr []ElGamalCiphertext, S []int, data []byte, x *big.Int, index int,
-	d_i *bn254.G1Affine, pk *bgw.PublicKey) ([]ElGamalCiphertext, error) {
+	d_i *bls12381.G1Affine, pk *bgw.PublicKey) ([]ElGamalCiphertext, error) {
 
 	//first recover header
 	decHdr, err := FullElGamalDec(hdr, x, pk.Params.HdrBytesLen())

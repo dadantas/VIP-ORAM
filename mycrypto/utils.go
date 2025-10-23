@@ -8,10 +8,10 @@ import (
 	"encoding/gob"
 	"io"
 
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr/mimc"
+	bls12381 "github.com/consensys/gnark-crypto/ecc/bls12-381"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr/mimc"
 
-	"github.com/consensys/gnark-crypto/ecc/bn254"
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
 	"github.com/dadantas/go_proof/mycrypto/bgw"
 )
 
@@ -127,7 +127,7 @@ func BGWEnc(data []byte, subset []int, sys *bgw.BGWSystem) ([]byte, error) {
 	return append(hdr, encData...), nil
 }
 
-func BGWDec(data []byte, subset []int, i int, di *bn254.G1Affine, pk *bgw.PublicKey) ([]byte, error) {
+func BGWDec(data []byte, subset []int, i int, di *bls12381.G1Affine, pk *bgw.PublicKey) ([]byte, error) {
 	bgwHdr := &bgw.BGWHeader{}
 	if err := bgwHdr.SetBytes(data[:pk.Params.HdrBytesLen()]); err != nil {
 		return nil, err

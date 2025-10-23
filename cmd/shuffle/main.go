@@ -85,9 +85,9 @@ func main() {
 	var ccs constraint.ConstraintSystem
 	var err error
 	if *usePlonk {
-		ccs, err = frontend.Compile(ecc.BN254.ScalarField(), scs.NewBuilder, &c)
+		ccs, err = frontend.Compile(ecc.BLS12_381.ScalarField(), scs.NewBuilder, &c)
 	} else {
-		ccs, err = frontend.Compile(ecc.BN254.ScalarField(), r1cs.NewBuilder, &c)
+		ccs, err = frontend.Compile(ecc.BLS12_381.ScalarField(), r1cs.NewBuilder, &c)
 	}
 	if err != nil {
 		panic(err)
@@ -146,7 +146,7 @@ func main() {
 		assignment.P[i] = frontend.Variable(perm[i])
 	}
 	start := time.Now()
-	witness, err := frontend.NewWitness(&assignment, ecc.BN254.ScalarField())
+	witness, err := frontend.NewWitness(&assignment, ecc.BLS12_381.ScalarField())
 	if err != nil {
 		panic(err)
 	} else {

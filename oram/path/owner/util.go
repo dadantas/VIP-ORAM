@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/consensys/gnark-crypto/ecc"
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr/mimc"
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr/mimc"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
 	tedwardsId "github.com/consensys/gnark-crypto/ecc/twistededwards"
 	"github.com/consensys/gnark-crypto/signature"
 	"github.com/consensys/gnark/backend/groth16"
@@ -85,7 +85,7 @@ func (o *Owner) GenAssignment(isWrite bool, leaf, addr, oldi int, key, nonce []b
 	if err != nil {
 		return nil
 	}
-	assignment.OwnerSig.Assign(tedwardsId.BN254, signed)
+	assignment.OwnerSig.Assign(tedwardsId.BLS12_381, signed)
 	assignment.Nonce = frHash[:]
 	return assignment
 }
@@ -95,7 +95,7 @@ func (o *Owner) GenProof(isWrite bool, leaf, addr, oldi int, key, nonce []byte, 
 	// Generate the assignment for the zero-knowledge proof circuit
 	assignment := o.GenAssignment(isWrite, leaf, addr, oldi, key, nonce, merged, newMerged, perm, precomputed) // Generate the assignment for the circuit
 	// Create a witness for the assignment
-	witness, err := frontend.NewWitness(assignment, ecc.BN254.ScalarField())
+	witness, err := frontend.NewWitness(assignment, ecc.BLS12_381.ScalarField())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create witness: %w", err) // Return error if witness creation fails
 	}

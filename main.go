@@ -12,9 +12,9 @@ import (
 	crand "crypto/rand"
 
 	"github.com/consensys/gnark-crypto/ecc"
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
-	"github.com/consensys/gnark-crypto/ecc/bn254/fr/mimc"
-	"github.com/consensys/gnark-crypto/ecc/bn254/twistededwards"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr/mimc"
+	"github.com/consensys/gnark-crypto/ecc/bls12-381/twistededwards"
 	tedwardsId "github.com/consensys/gnark-crypto/ecc/twistededwards"
 	"github.com/consensys/gnark-crypto/signature/eddsa"
 	"github.com/consensys/gnark/backend/groth16"
@@ -108,9 +108,9 @@ func main() {
 	var ccs constraint.ConstraintSystem
 	var err error
 	if *usePlonk {
-		ccs, err = frontend.Compile(ecc.BN254.ScalarField(), scs.NewBuilder, &c)
+		ccs, err = frontend.Compile(ecc.BLS12_381.ScalarField(), scs.NewBuilder, &c)
 	} else {
-		ccs, err = frontend.Compile(ecc.BN254.ScalarField(), r1cs.NewBuilder, &c)
+		ccs, err = frontend.Compile(ecc.BLS12_381.ScalarField(), r1cs.NewBuilder, &c)
 
 	}
 	if err != nil {
@@ -145,7 +145,7 @@ func main() {
 
 	//PATH ORAM SIMULATION
 	//identifiers
-	privateKey, err := eddsa.New(tedwardsId.BN254, crand.Reader)
+	privateKey, err := eddsa.New(tedwardsId.BLS12_381, crand.Reader)
 	if err != nil {
 		panic(fmt.Errorf("failed to generate EDDSA key: %v", err))
 	}
@@ -274,8 +274,8 @@ func main() {
 		HD: make([]mycircuits.ElgamalCiphertext, sim.N),
 		L:  sim.WorkingLeaf,
 	}
-	assignment.IdToken.Assign(tedwardsId.BN254, sim.IdToken)
-	assignment.OwnerPub.Assign(tedwardsId.BN254, privateKey.Public().Bytes())
+	assignment.IdToken.Assign(tedwardsId.BLS12_381, sim.IdToken)
+	assignment.OwnerPub.Assign(tedwardsId.BLS12_381, privateKey.Public().Bytes())
 	assignment.Root = root
 	assignment.MkPath = make([]frontend.Variable, len(path))
 	assignment.OwnerSig.R.X = 1
@@ -302,7 +302,7 @@ func main() {
 	utils.LogTime(start, "assignment_generation", fmt.Sprintf("Assignment generation for client %d", sim.Client))
 
 	start = time.Now()
-	witness, err := frontend.NewWitness(&assignment, ecc.BN254.ScalarField())
+	witness, err := frontend.NewWitness(&assignment, ecc.BLS12_381.ScalarField())
 	if err != nil {
 		panic(err)
 	} else {
@@ -330,6 +330,7 @@ func main() {
 	fmt.Printf("Time taken to generate proof: %v\n", time.Since(start))
 
 	publicWitness, err := witness.Public()
+	start = time.Now()
 	if err != nil {
 		panic(err)
 	} else {
